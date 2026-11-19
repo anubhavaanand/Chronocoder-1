@@ -219,15 +219,12 @@ async def _verify_asymmetric_jwt(token: str, header: dict) -> str:
                 status_code=500,
                 detail="Authentication service misconfigured: SUPABASE_JWKS_URL (or SUPABASE_URL) required in production",
             )
-        # Dev mode: mirror the HS256 anonymous fallback when no JWKS is configured.
         return "anonymous"
 
     alg = header.get("alg") or ""
     kid = header.get("kid")
     key = await _jwks_cache.get_key(kid)
     if key is None:
-        # Unknown kid, unreachable JWKS, or ambiguous single-key-less lookup:
-        # fail closed rather than skipping verification.
         raise HTTPException(status_code=401, detail="Invalid token")
 
     if alg not in algorithms_for_key(key):
@@ -241,32 +238,28 @@ async def _verify_asymmetric_jwt(token: str, header: dict) -> str:
             raise HTTPException(status_code=401, detail="Invalid token: missing sub")
         return user_id
     except JWTError as e:
-        # Fixed client-facing message; the library's reason varies by failure
-        # mode and would explain forgery attempts (#187).
         logger.warning("Asymmetric JWT verification failed: %s", e)
         raise HTTPException(status_code=401, detail="Invalid token")
 
 
-async def verify_jwt_token(authorization: Optional[str] = Header(None)) -> str:
-    """Extract and verify Supabase JWT, return user_id.
+async def _verify_token_string(token: str) -> str:
+    """Verify a raw Supabase JWT (no ``Bearer`` prefix) and return the user id.
+
+    Shared by the HTTP dependency (:func:`verify_jwt_token`) and the WebSocket
+    handshake (:func:`verify_ws_token`) so the two paths can never drift —
+    #190 existed because the socket accepted connections with no token at all
+    while the REST path already enforced one.
 
     Dispatches on the token's ``alg`` header (#218):
-      * HS256      -> verified against SUPABASE_JWT_SECRET (unchanged path)
-      * RS*/ES*    -> verified against the project's JWKS public keys
-      * anything else (none, HS384/512, unknown) -> rejected before any key
-        material is touched
-    """
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Missing or invalid Authorization header")
+      * HS256   -> verified against SUPABASE_JWT_SECRET
+      * RS*/ES* -> verified against the project's JWKS public keys
+      * anything else (none, HS384/512, unknown) -> rejected before key material
 
-    token = authorization.split(" ")[1]
+    In dev mode with neither an HMAC secret nor a JWKS endpoint configured, any
+    bearer string is accepted as the anonymous principal.
+    """
     current_env = os.getenv("FASTAPI_ENV", FASTAPI_ENV).lower()
 
-    # Dev-mode convenience fallback, preserved from the pre-#218 behaviour:
-    # when neither an HMAC secret nor a JWKS endpoint is configured, local
-    # development accepts any bearer string as the anonymous principal. The
-    # token is deliberately not parsed here — "Bearer anything" must keep
-    # working offline (test_verify_jwt_token_dev_mode_without_secret_*).
     if not SUPABASE_JWT_SECRET and not SUPABASE_JWKS_URL:
         if current_env == "production":
             raise HTTPException(
@@ -289,8 +282,6 @@ async def verify_jwt_token(authorization: Optional[str] = Header(None)) -> str:
         raise HTTPException(status_code=401, detail="Invalid token")
 
     if not SUPABASE_JWT_SECRET:
-        # Asymmetric-only configuration (JWKS set, no secret): an HS256 token
-        # cannot be verified. Mirror the production misconfiguration guard.
         if current_env == "production":
             raise HTTPException(
                 status_code=500,
@@ -305,11 +296,42 @@ async def verify_jwt_token(authorization: Optional[str] = Header(None)) -> str:
             raise HTTPException(status_code=401, detail="Invalid token: missing sub")
         return user_id
     except JWTError as e:
-        # Log the library's reason but return a fixed message: PyJWT's text
-        # varies by failure mode and would tell a caller why a forged token was
-        # rejected (#187).
         logger.warning("JWT verification failed: %s", e)
         raise HTTPException(status_code=401, detail="Invalid token")
+
+
+async def verify_jwt_token(authorization: Optional[str] = Header(None)) -> str:
+    """Extract and verify Supabase JWT from the Authorization header."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Missing or invalid Authorization header")
+    return await _verify_token_string(authorization.split(" ", 1)[1])
+
+
+async def verify_ws_token(websocket: WebSocket) -> str:
+    """Verify the JWT carried in the WebSocket handshake.
+
+    The token is read from the ``Authorization`` header first. Browsers do not
+    let page JS set handshake headers on a ``WebSocket``, so the frontend
+    encodes the token in the connection URL's ``token`` query parameter as a
+    fallback (#286). A missing or invalid token closes the socket with 1008
+    (Policy Violation) — a terminal close code the frontend treats as an
+    unrecoverable auth failure (#CC-048) rather than a transient drop it would
+    retry forever.
+    """
+    authorization = websocket.headers.get("authorization") or ""
+    if not authorization:
+        token_param = websocket.query_params.get("token")
+        if token_param:
+            authorization = f"Bearer {token_param}"
+    if not authorization.startswith("Bearer "):
+        await websocket.close(code=1008, reason="Unauthorized")
+        raise HTTPException(status_code=401, detail="Missing or invalid Authorization header")
+    try:
+        return await _verify_token_string(authorization.split(" ", 1)[1])
+    except HTTPException:
+        await websocket.close(code=1008, reason="Unauthorized")
+        raise
+        raise
 
 
 def _parse_trusted_proxies(raw: Optional[str]) -> tuple[str, ...]:
@@ -663,10 +685,17 @@ def get_stream_pace_delay() -> float:
 # every real user until auth lands client-side too.
 @app.websocket("/ws/feedback")
 async def feedback_websocket(websocket: WebSocket):
+    # #190: authenticate the socket before accepting. Without this the
+    # /ws/feedback endpoint was open to anyone with a network path, and the
+    # rate limit below was keyed only on IP — so an unauthenticated caller
+    # could flood the shared anonymous bucket. Dev mode without
+    # SUPABASE_JWT_SECRET falls back to "anonymous" to keep local dev working.
+    user_id = await verify_ws_token(websocket)
+
     connected = await manager.connect(websocket)
     if not connected:
         return
-    
+
     try:
         while True:
             # A malformed / non-JSON frame must not silently drop the connection
@@ -738,12 +767,13 @@ async def feedback_websocket(websocket: WebSocket):
                 })
                 continue
             
-            # Rate limit by trusted client IP. The session id is supplied by the
-            # unauthenticated client, so keying on it lets a caller rotate ids to
-            # mint a fresh bucket (#216). Authenticated requests can be keyed by
-            # user id once WS auth lands (#190).
+            # Rate limit by authenticated user id when a real JWT is present,
+            # falling back to trusted client IP for anonymous/dev callers. The
+            # session id is supplied by the client, so keying on it lets a
+            # caller rotate ids to mint a fresh bucket (#216) — hence the user
+            # id takes precedence now that the socket is authenticated (#190).
             client_ip = get_client_ip(websocket)
-            rate_limit_key = f"ip:{client_ip}"
+            rate_limit_key = f"user:{user_id}" if user_id != "anonymous" else f"ip:{client_ip}"
             if not check_rate_limit(rate_limit_key):
                 await websocket.send_json({
                     "type": "error",
