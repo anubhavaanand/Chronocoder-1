@@ -45,3 +45,12 @@ tsconfig.tsbuildinfo
 
 # Local agent planning notes (contain developer machine paths)
 .kilo/plans/
+
+# AI tooling
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.specify/
+.gemini/
+.cursor/
+.context/
