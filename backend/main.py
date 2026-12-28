@@ -537,7 +537,14 @@ def get_stream_pace_delay() -> float:
         return 0.0
 
 
-# WebSocket endpoint with auth
+# WebSocket feedback endpoint — currently UNAUTHENTICATED.
+#
+# The only guard here is the per-IP rate limit below plus the connection cap in
+# ConnectionManager.connect (close 1013) and the MAX_CODE_LENGTH payload check.
+# Unlike POST /api/sessions, no JWT is verified, so any client that can reach
+# this URL can spend Gemini quota. Tracked as #190; the frontend has no Supabase
+# client to present a token with, so adding verification here would lock out
+# every real user until auth lands client-side too.
 @app.websocket("/ws/feedback")
 async def feedback_websocket(websocket: WebSocket):
     connected = await manager.connect(websocket)
