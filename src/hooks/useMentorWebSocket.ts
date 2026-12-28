@@ -85,16 +85,22 @@ export function resolveWebSocketUrl(baseUrl?: string, token?: string | null): st
     }
   }
 
+  // The endpoint path must be part of the URL *before* any query string is
+  // appended: a browser parses `wss://host?token=X/ws/feedback` as path `/`
+  // with the path swallowed into the query value, so the handshake would never
+  // reach the /ws/feedback route (#190).
+  const endpoint = `${url}/ws/feedback`;
+
   // #190/#286: browsers cannot set handshake headers on a WebSocket, so the
   // session token is carried in the URL query string. The backend verifies it
   // the same way it does for REST calls (Authorization header) and closes the
   // socket with 1008 when it is missing or invalid.
   if (token) {
-    const separator = url.includes("?") ? "&" : "?";
-    url = `${url}${separator}token=${encodeURIComponent(token)}`;
+    const separator = endpoint.includes("?") ? "&" : "?";
+    return `${endpoint}${separator}token=${encodeURIComponent(token)}`;
   }
 
-  return `${url}/ws/feedback`;
+  return endpoint;
 }
 
 /**
