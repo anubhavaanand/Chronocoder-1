@@ -54,3 +54,8 @@ GEMINI.md
 .gemini/
 .cursor/
 .context/
+
+# AI agent memory
+.openhands/
+.agent/
+MEMORY.md
