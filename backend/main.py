@@ -574,14 +574,15 @@ def get_stream_pace_delay() -> float:
         return 0.0
 
 
-# WebSocket feedback endpoint — currently UNAUTHENTICATED.
+# WebSocket feedback endpoint — authenticated (#190).
 #
-# The only guard here is the per-IP rate limit below plus the connection cap in
-# ConnectionManager.connect (close 1013) and the MAX_CODE_LENGTH payload check.
-# Unlike POST /api/sessions, no JWT is verified, so any client that can reach
-# this URL can spend Gemini quota. Tracked as #190; the frontend has no Supabase
-# client to present a token with, so adding verification here would lock out
-# every real user until auth lands client-side too.
+# verify_ws_token checks the Supabase JWT from the Authorization header, or from
+# the ``token`` query parameter when no header is present (browser WebSocket
+# clients cannot set handshake headers). Missing/invalid tokens close with 1008,
+# a terminal code the frontend treats as unrecoverable. In dev mode without
+# SUPABASE_JWT_SECRET the check degrades to the "anonymous" principal, matching
+# the REST path. Remaining guards: per-IP rate limit, the 1013 connection cap in
+# ConnectionManager.connect, and the MAX_CODE_LENGTH payload check.
 @app.websocket("/ws/feedback")
 async def feedback_websocket(websocket: WebSocket):
     # #190: authenticate the socket before accepting. Without this the
