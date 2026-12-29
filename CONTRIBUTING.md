@@ -163,13 +163,29 @@ Follow these guidelines:
 
 ### Step 4: Verify Locally
 
+Run the full CI-equivalent suite with one command:
+
+```bash
+./scripts/check.sh          # everything CI runs (minus Docker)
+./scripts/check.sh --quick  # skip the slow ones (build, coverage)
+```
+
+The script validates your environment first (venv/python packages, ruff,
+`node_modules` in root and `tests/`, Node version vs `.nvmrc`) and refuses to
+run checks that would fail for setup reasons — then labels every failure
+`[ENV]` (fix your setup) or `[CODE]` (fix your changes).
+
+Or run the pieces individually:
+
 ```bash
 # Backend linting & tests
 ./venv/bin/ruff check backend/
 ./venv/bin/pytest backend/tests
+python3 scripts/generate_mentor_data.py --check   # generated data drift (#132)
 
-# Frontend linting & tests
+# Frontend linting, typecheck, tests
 npm run lint
+npm --prefix tests run test:types
 cd tests && npm test
 ```
 
@@ -190,7 +206,7 @@ Ensure your PR:
    - Backend Lint (`ruff check backend/`)
    - Backend Tests (`pytest backend/tests`)
    - Frontend Lint & Build (`npm run lint && npm run build`)
-   - Frontend Tests (Vitest) — 228 unit/component tests
+   - Frontend Tests (Vitest) — 250+ unit/component tests
    - Coverage thresholds — lines 80 / functions 85 / branches 75 / statements 80
    - Docker Build Validation (`Dockerfile.frontend` & `Dockerfile.backend`)
 2. **Merge**: Once all CI checks are green, PR is merged into `master`.
