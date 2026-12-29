@@ -58,7 +58,8 @@ describe('HeaderNav (#321)', () => {
 
     const mobile = screen.getByRole('navigation', { name: 'Primary mobile' });
     expect(mobile).toBeInTheDocument();
-    expect(within(mobile).getAllByRole('link')).toHaveLength(LABELS.length);
+    // LABELS plus the Sign in link added with the auth flow (#219).
+    expect(within(mobile).getAllByRole('link')).toHaveLength(LABELS.length + 1);
 
     expect(open()).toHaveAttribute('aria-expanded', 'true');
     expect(open()).toHaveAttribute('aria-label', 'Close menu');
