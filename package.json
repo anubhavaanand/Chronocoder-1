@@ -30,6 +30,7 @@
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",
+    "@supabase/supabase-js": "^2.109.0",
     "@tailwindcss/postcss": "^4",
     "border-beam": "^1.4.1",
     "clsx": "^2.1.1",
