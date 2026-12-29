@@ -43,6 +43,9 @@ export function HeaderNav() {
             {link.label}
           </a>
         ))}
+        <a href="/login" style={{ color: "var(--accent)" }} className={linkClass}>
+          Sign in
+        </a>
       </nav>
 
       <div className="md:hidden">
@@ -81,6 +84,16 @@ export function HeaderNav() {
                   </a>
                 </li>
               ))}
+              <li>
+                <a
+                  href="/login"
+                  onClick={() => setOpen(false)}
+                  style={{ color: "var(--accent)" }}
+                  className="block px-3 py-2 rounded hover:bg-[color:var(--fg-mid)]/10 transition-colors"
+                >
+                  Sign in
+                </a>
+              </li>
             </ul>
           </nav>
         )}
