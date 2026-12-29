@@ -9,8 +9,7 @@ crashes on pathological input). Uses hypothesis.
 import ast
 import string
 
-import pytest
-from hypothesis import given, settings, assume
+from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from backend.main import analyze_code_locally, _parse_trusted_proxies, check_rate_limit
