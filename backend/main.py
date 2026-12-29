@@ -22,6 +22,13 @@ from supabase import create_client, Client
 # Import services
 from backend.services.ai_service import AIGateway, load_mentor_registry, mentor_summary
 from backend.utils.env import env_int
+from backend.utils.jwks import (
+    ASYMMETRIC_ALGORITHMS,
+    JwksCache,
+    SUPPORTED_SYMMETRIC,
+    algorithms_for_key,
+    jwks_url_from_supabase,
+)
 from backend.utils.websocket_manager import ConnectionManager
 from backend.db.session_repo import (
     SessionRepository,
@@ -73,6 +80,12 @@ SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY")
 SUPABASE_JWT_SECRET = os.getenv("SUPABASE_JWT_SECRET")
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
+
+# JWKS endpoint for asymmetric (RS*/ES*) Supabase JWTs (#218). Explicit env
+# wins; otherwise derived from SUPABASE_URL. Cached with a TTL and refreshed
+# on unknown kid so key rotation does not require a restart.
+SUPABASE_JWKS_URL = os.getenv("SUPABASE_JWKS_URL") or jwks_url_from_supabase(SUPABASE_URL)
+_jwks_cache = JwksCache(SUPABASE_JWKS_URL)
 
 # Optional public origin (e.g. https://chronocoder-1.onrender.com) used to
 # turn the frontend-relative avatar paths in backend/mentors/*.json into
@@ -165,23 +178,99 @@ def get_session_repo() -> Optional[SessionRepository]:
         return None
 
 
+async def _verify_asymmetric_jwt(token: str, header: dict) -> str:
+    """Verify an RS*/ES* Supabase JWT against the project's JWKS keys (#218).
+
+    The key family must match the token algorithm: an EC key never verifies an
+    RS* alg and vice versa. Combined with the HS256 path using *only* the
+    shared secret, this blocks algorithm-confusion forgery.
+    """
+    current_env = os.getenv("FASTAPI_ENV", FASTAPI_ENV).lower()
+    if not SUPABASE_JWKS_URL:
+        if current_env == "production":
+            raise HTTPException(
+                status_code=500,
+                detail="Authentication service misconfigured: SUPABASE_JWKS_URL (or SUPABASE_URL) required in production",
+            )
+        # Dev mode: mirror the HS256 anonymous fallback when no JWKS is configured.
+        return "anonymous"
+
+    alg = header.get("alg") or ""
+    kid = header.get("kid")
+    key = await _jwks_cache.get_key(kid)
+    if key is None:
+        # Unknown kid, unreachable JWKS, or ambiguous single-key-less lookup:
+        # fail closed rather than skipping verification.
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+    if alg not in algorithms_for_key(key):
+        logger.warning("JWK family mismatch: alg=%r kid=%r", alg, kid)
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+    try:
+        payload = jwt.decode(token, key, algorithms=[alg], audience="authenticated")
+        user_id = payload.get("sub")
+        if not user_id:
+            raise HTTPException(status_code=401, detail="Invalid token: missing sub")
+        return user_id
+    except JWTError as e:
+        # Fixed client-facing message; the library's reason varies by failure
+        # mode and would explain forgery attempts (#187).
+        logger.warning("Asymmetric JWT verification failed: %s", e)
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+
 async def verify_jwt_token(authorization: Optional[str] = Header(None)) -> str:
-    """Extract and verify Supabase JWT, return user_id."""
+    """Extract and verify Supabase JWT, return user_id.
+
+    Dispatches on the token's ``alg`` header (#218):
+      * HS256      -> verified against SUPABASE_JWT_SECRET (unchanged path)
+      * RS*/ES*    -> verified against the project's JWKS public keys
+      * anything else (none, HS384/512, unknown) -> rejected before any key
+        material is touched
+    """
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Missing or invalid Authorization header")
-    
+
     token = authorization.split(" ")[1]
-    
-    if not SUPABASE_JWT_SECRET:
-        current_env = os.getenv("FASTAPI_ENV", FASTAPI_ENV).lower()
+    current_env = os.getenv("FASTAPI_ENV", FASTAPI_ENV).lower()
+
+    # Dev-mode convenience fallback, preserved from the pre-#218 behaviour:
+    # when neither an HMAC secret nor a JWKS endpoint is configured, local
+    # development accepts any bearer string as the anonymous principal. The
+    # token is deliberately not parsed here — "Bearer anything" must keep
+    # working offline (test_verify_jwt_token_dev_mode_without_secret_*).
+    if not SUPABASE_JWT_SECRET and not SUPABASE_JWKS_URL:
         if current_env == "production":
             raise HTTPException(
                 status_code=500,
                 detail="Authentication service misconfigured: SUPABASE_JWT_SECRET required in production",
             )
-        # Dev mode: allow anonymous
         return "anonymous"
-    
+
+    try:
+        header = jwt.get_unverified_header(token)
+    except JWTError as e:
+        logger.warning("JWT header decode failed: %s", e)
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+    alg = header.get("alg") or ""
+    if alg in ASYMMETRIC_ALGORITHMS:
+        return await _verify_asymmetric_jwt(token, header)
+    if alg not in SUPPORTED_SYMMETRIC:
+        logger.warning("Rejected JWT with unsupported alg: %r", alg)
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+    if not SUPABASE_JWT_SECRET:
+        # Asymmetric-only configuration (JWKS set, no secret): an HS256 token
+        # cannot be verified. Mirror the production misconfiguration guard.
+        if current_env == "production":
+            raise HTTPException(
+                status_code=500,
+                detail="Authentication service misconfigured: SUPABASE_JWT_SECRET required in production",
+            )
+        return "anonymous"
+
     try:
         payload = jwt.decode(token, SUPABASE_JWT_SECRET, algorithms=["HS256"], audience="authenticated")
         user_id = payload.get("sub")
