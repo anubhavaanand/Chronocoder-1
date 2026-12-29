@@ -72,12 +72,58 @@ class TestAnalyzeCodeLocallyInvariants:
 
     @given(any_text)
     @settings(max_examples=150, deadline=None)
-    def test_complexity_score_is_clamped(self, code):
-        """complexity_score is min(f*2 + c + i, 10) — bounded [0, 10]."""
+    def test_syntax_error_fallback_uses_clamped_weighted_count(self, code):
+        """Inputs that fail ast.parse take the regex fallback (#214): the old
+        weighted count min(f*2 + c + i, 10), documented as a heuristic."""
+        try:
+            ast.parse(code)
+            return  # valid input exercises the McCabe property below instead
+        except SyntaxError:
+            pass
         r = analyze_code_locally(code)
         expected = min(r["functions"] * 2 + r["classes"] + r["imports"], 10)
         assert r["complexity_score"] == expected
         assert 0 <= r["complexity_score"] <= 10
+
+    @staticmethod
+    def _mccabe(node) -> int:
+        """Independent recount of McCabe complexity: decision points + 1."""
+        decisions = 0
+        for n in ast.walk(node):
+            if isinstance(n, ast.BoolOp):
+                decisions += len(n.values) - 1
+            elif isinstance(
+                n,
+                (ast.If, ast.For, ast.While, ast.ExceptHandler, ast.With, ast.Assert, ast.IfExp),
+            ):
+                decisions += 1
+            elif isinstance(n, ast.comprehension):
+                decisions += len(n.ifs)
+        return decisions + 1
+
+    @given(VALID_PY)
+    @settings(max_examples=50, deadline=None)
+    def test_valid_python_complexity_is_mccabe(self, code):
+        """Parseable code scores McCabe cyclomatic complexity (#214), never
+        the old declaration weight, and is at least 1 (entry path)."""
+        tree = ast.parse(code)
+        funcs = [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+        expected = sum(self._mccabe(f) for f in funcs) or self._mccabe(tree)
+        r = analyze_code_locally(code)
+        assert r["complexity_score"] == expected
+        assert r["complexity_score"] >= 1
+
+    def test_import_only_file_scores_one_not_weighted_count(self):
+        """#214 regression: a branchless file with imports scored its import
+        count under the old weight; McCabe scores the single entry path."""
+        r = analyze_code_locally("import os\nimport sys\nimport json\n")
+        assert r["imports"] == 3
+        assert r["complexity_score"] == 1
+
+    def test_branchy_function_scores_decision_points_plus_one(self):
+        """if + for inside one function = 2 decision points + 1 entry = 3."""
+        code = "def f(x):\n    if x:\n        return 1\n    for i in range(x):\n        pass\n    return 2\n"
+        assert analyze_code_locally(code)["complexity_score"] == 3
 
     @given(any_text)
     @settings(max_examples=150, deadline=None)
