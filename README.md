@@ -16,21 +16,22 @@
 | Component | v2 (Legacy) | v3 (Production) | Improvement |
 |-----------|-------------|-----------------|-------------|
 | **Frontend** | Streamlit | Next.js 16 + React 19 | Server Components, Streaming SSR |
-| **Backend** | Single-file monolith | FastAPI microservices | Async-first, WebSocket support |
+| **Backend** | Single-file monolith | FastAPI (modular app) | Async-first, WebSocket support |
 | **Database** | JSON files | PostgreSQL (Supabase) | Persistent, scalable, ACID-compliant |
-| **Auth** | None | Supabase Auth (Roadmap) | Multi-provider login (Email + OAuth) planned |
+| **Auth** | None | Supabase Auth (email + password) | Sign-in flow with session persistence |
 | **Deployment** | Streamlit Cloud | Fly.io + Vercel | Global edge deployment |
 | **Streaming** | Polling | WebSockets/SSE | Real-time token-by-token feedback |
 | **Testing** | Manual | Vitest + Pytest | Automated CI test suites |
-| **Performance** | ~3.5s TTI | <1.5s TTI | 2.3x faster |
-| **Lighthouse** | ~85 | >95 | Professional grade |
+| **Performance** | — | not measured | see Performance Benchmarks below |
+| **Lighthouse** | — | not measured | see Performance Benchmarks below |
 
 ### Key Features
 
 - ⚡ **Real-time Streaming**: Feedback streamed token-by-token like chat apps
 - 🌍 **Containerised Deployment**: Next.js standalone image for Fly.io, plus a Docker Compose setup for local runs
 - 🔐 **Request Validation**: Rate limiting on the feedback API and a server-side cap on WebSocket payload size
-- 💾 **Optional Session Persistence**: Session records via Supabase when database credentials are configured; the API still responds without them
+- 🔑 **Sign-in**: Email + password via Supabase Auth. Anonymous visitors keep the full experience — sign-in is optional.
+- 💾 **Session Persistence**: Sessions are written to PostgreSQL when Supabase credentials are configured. Without them, `POST /api/sessions` returns **503** rather than pretending to persist.
 - 🧪 **Test Suites**: Vitest component tests and a Pytest WebSocket contract suite. CI runs backend lint, backend tests, frontend lint & build, and Docker build validation
 - 📊 **Health Reporting**: `GET /api/health` reports per-dependency readiness (`ai`, `database`)
 - 🎨 **Professional UI**: Glassmorphism cards, neon effects, retro-computing theme
@@ -238,6 +239,7 @@ fly postgres create --name chronocoder-db
 # Add secrets
 fly secrets set GOOGLE_API_KEY=your_key
 fly secrets set NEXT_PUBLIC_SUPABASE_URL=https://...
+fly secrets set NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ...
 fly secrets set SUPABASE_URL=https://...
 fly secrets set SUPABASE_ANON_KEY=...
 fly secrets set SUPABASE_SERVICE_ROLE_KEY=...
