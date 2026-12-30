@@ -315,6 +315,35 @@ describe.sequential('useMentorWebSocket', () => {
     unmount();
   });
 
+  it('closes and forgets the socket after a server error message (#89)', () => {
+    const onError = vi.fn();
+    const { result, unmount } = renderHook(() =>
+      useMentorWebSocket({ mentorId: 'ada', onError })
+    );
+
+    act(() => {
+      result.current.requestFeedback('x = 42');
+    });
+    const ws = MockWebSocket.instances[0];
+    act(() => {
+      ws.simulateOpen();
+    });
+
+    act(() => {
+      ws.simulateMessage({ type: 'error', payload: { message: 'AI unavailable' } });
+    });
+
+    // The socket must be closed rather than left open for reuse (#89).
+    expect(ws.readyState).toBe(MockWebSocket.CLOSED);
+
+    // And the next request must open a fresh connection, not reuse the dead one.
+    act(() => {
+      result.current.requestFeedback('y = 1');
+    });
+    expect(MockWebSocket.instances.length).toBe(2);
+    unmount();
+  });
+
   it('handles WebSocket transport error', () => {
     const onError = vi.fn();
     const { result, unmount } = renderHook(() =>
