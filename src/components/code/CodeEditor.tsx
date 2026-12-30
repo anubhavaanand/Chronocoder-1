@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import clsx from "clsx";
+import { configureMonacoLoader } from "@/lib/monaco-setup";
 
 export const DEFAULT_EDITOR_HEIGHT = "clamp(360px, 60vh, 600px)";
 
@@ -16,9 +17,15 @@ export function MonacoLoadingPlaceholder({ height = DEFAULT_EDITOR_HEIGHT }: { h
   );
 }
 
-// Dynamically import Monaco Editor (client-side only)
+// Dynamically import Monaco Editor (client-side only). The loader is pointed at
+// the self-hosted AMD build in public/monaco/vs first — otherwise it fetches
+// Monaco from jsDelivr at runtime (#232).
 const MonacoEditor = dynamic(
-  () => import("@monaco-editor/react"),
+  async () => {
+    const mod = await import("@monaco-editor/react");
+    configureMonacoLoader((mod as { loader?: Parameters<typeof configureMonacoLoader>[0] }).loader);
+    return mod;
+  },
   {
     ssr: false,
     loading: () => <MonacoLoadingPlaceholder height={DEFAULT_EDITOR_HEIGHT} />

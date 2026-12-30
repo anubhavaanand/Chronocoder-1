@@ -43,6 +43,9 @@ avatars/
 session-*.md
 tsconfig.tsbuildinfo
 
+# Monaco AMD build, copied from node_modules by scripts/copy-monaco.mjs (#232)
+public/monaco/
+
 # Local agent planning notes (contain developer machine paths)
 .kilo/plans/
 

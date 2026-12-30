@@ -15,7 +15,8 @@ import React from 'react';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 
 // Stub the Monaco editor with a plain textarea so the component tree is
-// deterministic in jsdom.
+// deterministic in jsdom. `loader` is exported because CodeEditor points it at
+// the self-hosted AMD build (#232).
 vi.mock('@monaco-editor/react', () => ({
   default: (props: any) => (
     <textarea
@@ -29,6 +30,7 @@ vi.mock('@monaco-editor/react', () => ({
       onChange={(e) => props.onChange?.(e.target.value)}
     />
   ),
+  loader: { config: vi.fn() },
 }));
 
 // next/dynamic normally lazy-loads the module; render it synchronously here.
