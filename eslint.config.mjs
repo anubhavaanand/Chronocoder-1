@@ -33,6 +33,9 @@ const eslintConfig = defineConfig([
     "__pycache__/**",
     "session-*.md",
     "tests/node_modules/**",
+    // Copied from node_modules/monaco-editor by scripts/copy-monaco.mjs (#232).
+    // Generated third-party AMD bundle — never linted.
+    "public/monaco/**",
   ]),
 ]);
 

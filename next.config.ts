@@ -5,8 +5,9 @@ import type { NextConfig } from "next";
  *
  * The app loads:
  *  - fonts from fonts.cdnfonts.com (Mona Sans) — see src/app/layout.tsx
- *  - the Monaco editor, which uses blob: workers and eval for its language
- *    services, and is loaded from a CDN by @monaco-editor/react by default
+ *  - the Monaco editor, self-hosted from /monaco/vs (scripts/copy-monaco.mjs,
+ *    #232). It needs blob: workers and eval for its language services, but no
+ *    remote origin.
  *  - the feedback WebSocket to NEXT_PUBLIC_WS_URL (ws:/wss:)
  *
  * `unsafe-eval` and `blob:` are required by Monaco; `unsafe-inline` is
@@ -16,7 +17,9 @@ import type { NextConfig } from "next";
 const csp = [
   "default-src 'self'",
   // Next.js injects inline bootstrap scripts; Monaco needs eval for its workers.
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net",
+  // Monaco is self-hosted from /monaco/vs (scripts/copy-monaco.mjs, #232), so
+  // no CDN origin is needed here.
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
   // Inline styles are used extensively via the style prop.
   "style-src 'self' 'unsafe-inline' https://fonts.cdnfonts.com",
   "font-src 'self' https://fonts.cdnfonts.com data:",
@@ -25,7 +28,7 @@ const csp = [
   // Monaco web workers.
   "worker-src 'self' blob:",
   "child-src 'self' blob:",
-  "connect-src 'self' ws: wss: https://cdn.jsdelivr.net",
+  "connect-src 'self' ws: wss:",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
