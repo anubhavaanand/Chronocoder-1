@@ -2035,3 +2035,116 @@ def test_coerce_uuid_keeps_distinct_non_uuid_ids_apart():
 
     # Case/whitespace-only differences still collapse, as before.
     assert coerce_uuid("  Anonymous ") == sentinel
+
+
+def _shared_repo():
+    """A SessionRepository fake that remembers created rows for read-back (#72)."""
+    import uuid
+    from datetime import datetime, timezone
+    from backend.db.session_repo import Session
+
+    class Repo:
+        def __init__(self):
+            self.rows = []
+            self.listed = []
+
+        async def create_session(self, user_id, data):
+            row = Session(
+                id=uuid.uuid4(),
+                user_id=user_id,
+                mentor_id=data.mentor_id,
+                user_code=data.user_code,
+                language=data.language,
+                complexity_score=data.complexity_score,
+                status="active",
+                created_at=datetime.now(timezone.utc),
+                updated_at=datetime.now(timezone.utc),
+            )
+            self.rows.append(row)
+            return row
+
+        async def list_sessions(self, user_id, limit=20, offset=0):
+            self.listed.append((str(user_id), limit, offset))
+            return self.rows[offset:offset + limit]
+
+        async def get_session(self, session_id, user_id):
+            return next((r for r in self.rows if str(r.id) == str(session_id)), None)
+
+    return Repo()
+
+
+def test_session_read_endpoints_round_trip(client):
+    """A session created via POST must be listable and fetchable (#72).
+
+    Before this, POST persisted a row nobody could ever read back.
+    """
+    mock_repo = _shared_repo()
+    backend_main.app.dependency_overrides[backend_main.get_session_repo] = lambda: mock_repo
+    headers = {"Authorization": "Bearer test-dev-token"}
+
+    try:
+        created = client.post(
+            "/api/sessions",
+            json={"mentor_id": "ada_lovelace", "user_code": "x = 1"},
+            headers=headers,
+        )
+        assert created.status_code == 201
+        session_id = created.json()["session_id"]
+
+        listed = client.get("/api/sessions", headers=headers)
+        assert listed.status_code == 200
+        body = listed.json()
+        assert len(body["sessions"]) == 1
+        assert body["sessions"][0]["id"] == session_id
+        assert body["sessions"][0]["mentor_id"] == "ada_lovelace"
+
+        fetched = client.get(f"/api/sessions/{session_id}", headers=headers)
+        assert fetched.status_code == 200
+        assert fetched.json()["id"] == session_id
+    finally:
+        backend_main.app.dependency_overrides.pop(backend_main.get_session_repo, None)
+
+
+def test_session_read_endpoints_require_auth(client):
+    """Listing and fetching sessions must be auth-guarded like POST (#72)."""
+    assert client.get("/api/sessions").status_code == 401
+    assert client.get("/api/sessions/some-id").status_code == 401
+
+
+def test_session_read_endpoints_503_when_persistence_off(client):
+    """With no repo configured the reads refuse rather than return empty (#72)."""
+    backend_main.app.dependency_overrides[backend_main.get_session_repo] = lambda: None
+    headers = {"Authorization": "Bearer test-dev-token"}
+    try:
+        assert client.get("/api/sessions", headers=headers).status_code == 503
+        assert client.get("/api/sessions/any-id", headers=headers).status_code == 503
+    finally:
+        backend_main.app.dependency_overrides.pop(backend_main.get_session_repo, None)
+
+
+def test_list_sessions_clamps_pagination(client):
+    """limit is clamped so a caller cannot ask for an unbounded page (#72)."""
+    mock_repo = _shared_repo()
+    backend_main.app.dependency_overrides[backend_main.get_session_repo] = lambda: mock_repo
+    headers = {"Authorization": "Bearer test-dev-token"}
+    try:
+        res = client.get("/api/sessions?limit=9999&offset=-5", headers=headers)
+        assert res.status_code == 200
+        assert res.json()["limit"] == 100
+        assert res.json()["offset"] == 0
+    finally:
+        backend_main.app.dependency_overrides.pop(backend_main.get_session_repo, None)
+
+
+def test_get_unknown_session_is_404(client):
+    """A session that does not exist (or is not yours) is a plain 404 (#72)."""
+    mock_repo = _shared_repo()
+    backend_main.app.dependency_overrides[backend_main.get_session_repo] = lambda: mock_repo
+    try:
+        res = client.get(
+            "/api/sessions/00000000-0000-0000-0000-000000000000",
+            headers={"Authorization": "Bearer test-dev-token"},
+        )
+        assert res.status_code == 404
+    finally:
+        backend_main.app.dependency_overrides.pop(backend_main.get_session_repo, None)

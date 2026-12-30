@@ -666,6 +666,64 @@ async def create_session(
     )
 
 
+def _session_to_dict(session) -> dict:
+    """Serialise a Session row for the API (#72)."""
+    created = getattr(session, "created_at", None)
+    updated = getattr(session, "updated_at", None)
+    return {
+        "id": str(session.id),
+        "user_id": str(session.user_id),
+        "mentor_id": session.mentor_id,
+        "user_code": session.user_code,
+        "language": session.language,
+        "complexity_score": session.complexity_score,
+        "status": session.status,
+        "created_at": created.isoformat() if hasattr(created, "isoformat") else str(created),
+        "updated_at": updated.isoformat() if hasattr(updated, "isoformat") else str(updated),
+    }
+
+
+# Reading sessions back (#72). POST alone meant a persisted session could never
+# be listed or fetched again, so the "session history" the README advertised
+# had no transport.
+@app.get("/api/sessions", tags=["sessions"])
+async def list_sessions(
+    limit: int = 20,
+    offset: int = 0,
+    user_id: str = Depends(verify_jwt_token),
+    repo: Optional[SessionRepository] = Depends(get_session_repo),
+):
+    if repo is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Session persistence is unavailable; configure SUPABASE_URL and a database key",
+        )
+    # Clamp so an unauthenticated-ish caller cannot ask for an unbounded page.
+    limit = max(1, min(limit, 100))
+    offset = max(0, offset)
+    sessions = await repo.list_sessions(coerce_uuid(user_id), limit=limit, offset=offset)
+    return {"sessions": [_session_to_dict(s) for s in sessions], "limit": limit, "offset": offset}
+
+
+@app.get("/api/sessions/{session_id}", tags=["sessions"])
+async def get_session(
+    session_id: str,
+    user_id: str = Depends(verify_jwt_token),
+    repo: Optional[SessionRepository] = Depends(get_session_repo),
+):
+    if repo is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Session persistence is unavailable; configure SUPABASE_URL and a database key",
+        )
+    session = await repo.get_session(session_id, coerce_uuid(user_id))
+    if session is None:
+        # The repo scopes by user_id, so "not found" and "not yours" are the
+        # same answer — nothing leaks about another user's session (#248).
+        raise HTTPException(status_code=404, detail="Session not found")
+    return _session_to_dict(session)
+
+
 def get_stream_pace_delay() -> float:
     """Return stream chunk delay in seconds from WS_STREAM_PACE_MS (#CC-021)."""
     try:
