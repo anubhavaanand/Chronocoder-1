@@ -9,11 +9,33 @@ import type { NextConfig } from "next";
  *    #232). It needs blob: workers and eval for its language services, but no
  *    remote origin.
  *  - the feedback WebSocket to NEXT_PUBLIC_WS_URL (ws:/wss:)
+ *  - the Supabase auth/REST endpoints the browser client calls (#219), at the
+ *    origin of NEXT_PUBLIC_SUPABASE_URL — allowlisted at build time below.
  *
  * `unsafe-eval` and `blob:` are required by Monaco; `unsafe-inline` is
  * required for Next.js's inline runtime + inline styles used across the UI.
  * This is still a meaningful baseline (blocks arbitrary remote scripts).
  */
+
+/**
+ * Origin of NEXT_PUBLIC_SUPABASE_URL, or null when it is unset.
+ *
+ * The browser Supabase client (#219) POSTs to /auth/v1/* and /rest/v1/* on this
+ * origin. Without it in connect-src every sign-in request is blocked by the CSP
+ * — the failure looks like "Failed to fetch" in the form with no hint why.
+ */
+function supabaseOrigin(): string | null {
+  const raw = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!raw) return null;
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return null;
+  }
+}
+
+const supabase = supabaseOrigin();
+
 const csp = [
   "default-src 'self'",
   // Next.js injects inline bootstrap scripts; Monaco needs eval for its workers.
@@ -28,7 +50,7 @@ const csp = [
   // Monaco web workers.
   "worker-src 'self' blob:",
   "child-src 'self' blob:",
-  "connect-src 'self' ws: wss:",
+  ["connect-src 'self' ws: wss:", supabase].filter(Boolean).join(" "),
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
