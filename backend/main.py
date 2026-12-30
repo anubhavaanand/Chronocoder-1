@@ -474,6 +474,24 @@ async def heartbeat_loop(interval: int) -> None:
 async def lifespan(app: FastAPI):
     # Startup
     global ai_gateway
+
+    # Single-worker guard (#73). The rate limiter, the WebSocket client
+    # registry, and the session-repo cache are module-level globals, so with
+    # more than one uvicorn worker (or replica) each process gets its own copy:
+    # the rate limit multiplies by the worker count and broadcasts only reach
+    # clients on the same worker. Dockerfile defaults to 1 worker; if an
+    # operator scales it up, say so loudly rather than misbehaving quietly.
+    workers = env_int("UVICORN_WORKERS", 1)
+    if workers > 1:
+        logger.warning(
+            "UVICORN_WORKERS=%s: the in-memory rate limiter and WebSocket "
+            "broadcast are per-process, so limits are %sx looser and broadcasts "
+            "only reach clients on the same worker (#73). Run one worker "
+            "unless those are externalised.",
+            workers,
+            workers,
+        )
+
     if not GOOGLE_API_KEY:
         logger.warning("GOOGLE_API_KEY not set - AI features will be unavailable")
     else:

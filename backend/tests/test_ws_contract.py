@@ -2148,3 +2148,18 @@ def test_get_unknown_session_is_404(client):
         assert res.status_code == 404
     finally:
         backend_main.app.dependency_overrides.pop(backend_main.get_session_repo, None)
+
+
+def test_worker_guard_warns_when_uvicorn_workers_above_one(monkeypatch, caplog):
+    """UVICORN_WORKERS>1 warns about per-process state (#73)."""
+    import asyncio
+    import logging
+
+    async def run():
+        monkeypatch.setenv("UVICORN_WORKERS", "4")
+        with caplog.at_level(logging.WARNING):
+            async with backend_main.lifespan(backend_main.app):
+                pass
+
+    asyncio.run(run())
+    assert any("UVICORN_WORKERS=4" in r.getMessage() for r in caplog.records)
