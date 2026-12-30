@@ -231,6 +231,13 @@ export function useMentorWebSocket(options: UseMentorWSOptions) {
           case "error":
             pendingRequest.current = null;
             setIsAnalyzing(false);
+            // Drop the socket and forget it so the next request opens a fresh
+            // connection (#89). The server keeps the socket open after sending
+            // an error, so reusing it would resume a stream the client has
+            // already been told failed — a later submit could then render
+            // output from a request nobody is waiting for.
+            wsRef.current?.close(1000, "Server error");
+            wsRef.current = null;
             handlersRef.current.onError?.(
               (msg.payload as { message?: string } | null)?.message || "Unknown error",
             );
