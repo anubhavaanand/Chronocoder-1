@@ -58,4 +58,19 @@ describe('next.config security headers', () => {
     expect(csp).toContain('connect-src');
     expect(csp).toContain('wss:');
   });
+
+  it('allows the Supabase origin in connect-src when configured (#219)', async () => {
+    // The browser Supabase client POSTs to /auth/v1/* on NEXT_PUBLIC_SUPABASE_URL.
+    // Without that origin in connect-src every sign-in is refused by the CSP and
+    // surfaces only as "Failed to fetch" in the form.
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://abc123.supabase.co';
+    try {
+      const config = await loadConfig();
+      const rules = await config.headers!();
+      const csp = rules[0].headers.find((h) => h.key === 'Content-Security-Policy')!.value;
+      expect(csp).toContain('https://abc123.supabase.co');
+    } finally {
+      delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    }
+  });
 });
