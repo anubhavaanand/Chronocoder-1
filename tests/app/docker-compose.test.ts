@@ -55,11 +55,18 @@ describe('docker-compose configuration', () => {
     expect(env).toContain('ALLOWED_ORIGINS');
   });
 
-  it('does not inject unused frontend env vars (#195)', () => {
+  it('passes the Supabase vars the login page reads (#80)', () => {
     const env = serviceEnv('frontend');
-    // The frontend never reads these.
-    expect(env).not.toContain('NEXT_PUBLIC_SUPABASE_URL');
-    expect(env).not.toContain('NEXT_PUBLIC_SUPABASE_ANON_KEY');
+    // src/lib/supabase.ts reads both; without them the /login page renders its
+    // "not configured" state and sign-in is off.
+    expect(env).toContain('NEXT_PUBLIC_SUPABASE_URL');
+    expect(env).toContain('NEXT_PUBLIC_SUPABASE_ANON_KEY');
+  });
+
+  it('does not inject vars the frontend never reads (#195)', () => {
+    const env = serviceEnv('frontend');
+    // NEXT_PUBLIC_APP_URL is still unread by the frontend (metadataBase uses
+    // it at build time in layout.tsx, not via process.env in a component).
     expect(env).not.toContain('NEXT_PUBLIC_APP_URL');
   });
 
