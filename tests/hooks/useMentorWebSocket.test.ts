@@ -626,6 +626,43 @@ describe.sequential('useMentorWebSocket', () => {
       const url = resolveWebSocketUrl();
       expect(url).toBe('ws://localhost:3000/ws/feedback');
     });
+
+    // #190/#286: browser WebSocket clients cannot set handshake headers, so the
+    // session token rides in the query string and the backend verifies it with
+    // the same logic as the REST Authorization header.
+    it('appends the auth token as a query parameter (#190)', () => {
+      Object.defineProperty(window, 'location', {
+        value: { protocol: 'https:', host: 'chronocoder.com' },
+        writable: true,
+      });
+      const url = resolveWebSocketUrl('wss://api.chronocoder.dev', 'eyJhbGciOi.test');
+      expect(url).toBe('wss://api.chronocoder.dev/ws/feedback?token=eyJhbGciOi.test');
+    });
+
+    it('URL-encodes tokens containing special characters (#190)', () => {
+      Object.defineProperty(window, 'location', {
+        value: { protocol: 'https:', host: 'chronocoder.com' },
+        writable: true,
+      });
+      const url = resolveWebSocketUrl('wss://api.chronocoder.dev', 'a+b/c=d&e');
+      expect(url).toBe('wss://api.chronocoder.dev/ws/feedback?token=a%2Bb%2Fc%3Dd%26e');
+    });
+
+    it('omits the token parameter when no token is supplied', () => {
+      Object.defineProperty(window, 'location', {
+        value: { protocol: 'https:', host: 'chronocoder.com' },
+        writable: true,
+      });
+      expect(resolveWebSocketUrl('wss://api.chronocoder.dev', null)).toBe(
+        'wss://api.chronocoder.dev/ws/feedback',
+      );
+      expect(resolveWebSocketUrl('wss://api.chronocoder.dev', undefined)).toBe(
+        'wss://api.chronocoder.dev/ws/feedback',
+      );
+      expect(resolveWebSocketUrl('wss://api.chronocoder.dev', '')).toBe(
+        'wss://api.chronocoder.dev/ws/feedback',
+      );
+    });
   });
 
   describe('Terminal Auth Rejection & Reconnection (#CC-048)', () => {
