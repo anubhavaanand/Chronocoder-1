@@ -38,7 +38,7 @@ test.describe('ChronoCoder Mentor Flow', () => {
 
     // Hero heading from the landing page
     await expect(
-      page.getByRole('heading', { level: 1, name: /Learn Python from Legends of Computing/i })
+      page.getByRole('heading', { level: 1, name: /Eight minds, one lens on your Python/i })
     ).toBeVisible();
 
     // Mentor gallery section

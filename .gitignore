@@ -53,6 +53,8 @@ public/monaco/
 AGENTS.md
 CLAUDE.md
 GEMINI.md
+# The system map's entry file is part of the map, not local tooling.
+!map/AGENTS.md
 .specify/
 .gemini/
 .cursor/
