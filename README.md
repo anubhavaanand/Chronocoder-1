@@ -174,6 +174,14 @@ chronocoder-v3/
 └── package.json                 # Node.js dependencies
 ```
 
+### System map
+
+The `map/` folder is a walkable index of this repo for an AI agent: the nouns, the
+movements that repeat, and which cards to open before a change. Start at
+[map/CONTEXT.md](map/CONTEXT.md), or open the cluster index for `objects/api`,
+`objects/auth`, `objects/feedback`, or `processes`. It cites the code rather than
+repeating it.
+
 ---
 
 ## 🧪 Testing Strategy
