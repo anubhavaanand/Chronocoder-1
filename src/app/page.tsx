@@ -118,55 +118,70 @@ export default function Home() {
           {/* WebGL distortion target for hero background */}
           <HeroGLTarget />
 
-          {/* Content */}
-          <div className="relative z-10 text-center max-w-5xl mx-auto">
+          {/* Content — a plate from a folio: eyebrow rule, ledger, title. */}
+          <div className="relative z-10 max-w-5xl mx-auto w-full">
 
-            {/* Title */}
+            {/* Eyebrow: the two dates are the fact of this page. */}
+            <div className="flex items-baseline justify-between gap-4 mb-12 font-mono text-[10px] uppercase tracking-[0.28em]" style={{ color: "var(--muted)" }}>
+              <span>Eight mentors</span>
+              <span className="hidden sm:inline" aria-hidden="true">·</span>
+              <span>1843 → 1991</span>
+            </div>
+
+            {/* Title — set as a ruled ledger entry, not a neon gradient. */}
             <h1
               data-od-id="hero-title"
-              className="text-5xl md:text-7xl font-black mb-6 leading-[1.05]"
-              style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.04em" }}
+              className="mb-10 leading-[0.92]"
+              style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.055em", fontSize: "clamp(2.75rem, 8vw, 6.5rem)" }}
             >
-              Learn Python from{" "}
-              <span className="gradient-text">Legends</span>
+              Eight minds,
               <br />
-              of Computing
+              <span style={{ color: "var(--fg-mid)" }}>one <em style={{ fontStyle: "normal", color: "var(--fg)" }}>lens</em> on your Python.</span>
             </h1>
 
-            {/* Sub-heading */}
-            <p
-              className="text-lg md:text-xl mb-10 max-w-2xl mx-auto leading-relaxed"
-              style={{ color: "var(--fg-mid)" }}
+            {/* Sub-heading — one sentence, sitting under a hairline. */}
+            <div
+              className="border-t pt-6 mb-10 grid gap-4 md:grid-cols-[1fr_auto] md:items-start"
+              style={{ borderColor: "var(--border-hi)" }}
             >
-              Choose a legend as your model — eight pioneering minds, each
-              reviewing your Python through their own historical lens and
-              teaching philosophy.
-            </p>
+              <p className="max-w-2xl text-lg leading-relaxed" style={{ color: "var(--fg-mid)" }}>
+                Pick a legend the way you would pick a model. Each reads your
+                code through its own era — Ada&apos;s mathematical vision, Linus&apos;s
+                show-me-the-code temper — and answers in its own voice.
+              </p>
+              <span className="font-mono text-xs uppercase tracking-[0.18em] whitespace-nowrap" style={{ color: "var(--muted)" }}>
+                8 mentors · Python only
+              </span>
+            </div>
 
             {/* CTAs — one primary, one secondary */}
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
               <a
                 data-od-id="cta-primary"
                 href="#mentors"
-                className="px-8 py-4 rounded-xl bg-gradient-primary text-white font-semibold text-sm tracking-wide hover:shadow-neon transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0"
+                className="px-7 py-4 text-center font-medium text-sm tracking-wide transition-transform duration-200 hover:-translate-y-0.5 active:translate-y-0"
+                style={{
+                  background: "var(--fg)",
+                  color: "var(--bg)",
+                  borderRadius: "2px",
+                }}
               >
-                Meet Your Mentors
+                Meet your mentors
               </a>
               <a
                 href="#features"
-                className="px-8 py-4 rounded-xl text-sm font-semibold transition-all duration-200"
+                className="px-7 py-4 text-center font-medium text-sm tracking-wide transition-colors duration-200 hover:border-white/40"
                 style={{
-                  background: "oklch(14% 0.012 265 / 0.5)",
-                  backdropFilter: "blur(12px)",
-                  border: "1px solid oklch(100% 0 0 / 0.1)",
+                  border: "1px solid var(--border-hi)",
                   color: "var(--fg)",
+                  borderRadius: "2px",
                 }}
               >
                 How It Works
               </a>
             </div>
 
-            {/* Glowing search bar */}
+            {/* Search bar */}
             <HeroSearch />
           </div>
 
@@ -198,23 +213,22 @@ export default function Home() {
         >
           <div className="container mx-auto max-w-7xl">
 
-            {/* Section header */}
-            <div className="text-center mb-16">
+            {/* Section header — the folio's plate list */}
+            <div className="mb-14">
               <p
-                className="font-mono text-xs tracking-[0.2em] uppercase mb-4"
-                style={{ color: "oklch(72% 0.18 165)" }}
+                className="font-mono text-[10px] tracking-[0.28em] uppercase mb-3"
+                style={{ color: "var(--accent)" }}
               >
-                Select a Mentor
+                Select a mentor
               </p>
               <h2
-                className="text-4xl md:text-5xl font-black mb-4"
+                className="text-4xl md:text-5xl mb-4"
                 style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.035em" }}
               >
-                A Century of{" "}
-                <span className="gradient-text">Minds</span>
+                A century of minds
               </h2>
               <p
-                className="max-w-2xl mx-auto leading-relaxed"
+                className="max-w-2xl leading-relaxed"
                 style={{ color: "var(--fg-mid)" }}
               >
                 Walk from 1843 to 1991 — eight portraits, eight ways of
@@ -287,19 +301,19 @@ export default function Home() {
         >
           <div className="container mx-auto max-w-7xl">
 
-            <div className="text-center mb-16">
+            <div className="mb-14">
               <h2
-                className="text-4xl font-black mb-4"
+                className="text-4xl md:text-5xl mb-4"
                 style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.03em" }}
               >
-                Why ChronoCoder?
+                What happens to your code
               </h2>
               <p style={{ color: "var(--fg-mid)" }}>
-                Experience education like never before with AI-powered personalisation
+                Six steps, each one visible in the workspace while it runs.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5 max-w-6xl mx-auto">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-px max-w-6xl mx-auto" style={{ background: "var(--border)" }}>
               {[
                 {
                   label: "01",
@@ -341,16 +355,17 @@ export default function Home() {
                 <div
                   key={feature.label}
                   data-od-id={`feature-card-${feature.label}`}
-                  className="glass-card p-6"
+                  className="p-7"
+                  style={{ background: "var(--bg)" }}
                 >
                   <p
-                    className="font-mono text-xs mb-4"
-                    style={{ color: "oklch(72% 0.18 165 / 0.7)" }}
+                    className="font-mono text-[11px] mb-5 tracking-[0.18em]"
+                    style={{ color: "var(--accent)" }}
                   >
                     {feature.label}
                   </p>
                   <h3
-                    className="text-lg font-bold mb-2"
+                    className="text-lg font-semibold mb-2"
                     style={{ color: "var(--fg)" }}
                   >
                     {feature.title}
